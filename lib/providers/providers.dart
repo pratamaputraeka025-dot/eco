@@ -1,28 +1,32 @@
-// lib/providers/cart_provider.dart
-import 'package:flutter/material.dart';
-import '../models/models.dart';
+// lib/providers/providers.dart
 
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/models.dart';
+import '../utils/supabase_config.dart';
+
+// ══════════════════════════════════════════════════════════════
+// CART PROVIDER  (state lokal, tidak disimpan ke DB)
+// ══════════════════════════════════════════════════════════════
 class CartProvider extends ChangeNotifier {
   final List<CartItem> _items = [];
 
-  List<CartItem> get items => _items;
-
-  int get itemCount => _items.fold(0, (sum, item) => sum + item.quantity);
-
-  double get totalAmount => _items.fold(0, (sum, item) => sum + item.totalPrice);
+  List<CartItem> get items      => _items;
+  int  get itemCount            => _items.fold(0, (s, i) => s + i.quantity);
+  double get totalAmount        => _items.fold(0, (s, i) => s + i.totalPrice);
 
   double get shippingCost {
-    if (totalAmount == 0) return 0;
-    if (totalAmount >= 500000) return 0; // Free shipping
+    if (totalAmount == 0)        return 0;
+    if (totalAmount >= 500000)   return 0; // gratis ongkir
     return 20000;
   }
 
   double get grandTotal => totalAmount + shippingCost;
 
   void addToCart(Product product) {
-    final index = _items.indexWhere((item) => item.product.id == product.id);
-    if (index >= 0) {
-      _items[index].quantity++;
+    final i = _items.indexWhere((x) => x.product.id == product.id);
+    if (i >= 0) {
+      _items[i].quantity++;
     } else {
       _items.add(CartItem(product: product));
     }
@@ -30,26 +34,26 @@ class CartProvider extends ChangeNotifier {
   }
 
   void removeFromCart(String productId) {
-    _items.removeWhere((item) => item.product.id == productId);
+    _items.removeWhere((x) => x.product.id == productId);
     notifyListeners();
   }
 
   void decreaseQuantity(String productId) {
-    final index = _items.indexWhere((item) => item.product.id == productId);
-    if (index >= 0) {
-      if (_items[index].quantity > 1) {
-        _items[index].quantity--;
+    final i = _items.indexWhere((x) => x.product.id == productId);
+    if (i >= 0) {
+      if (_items[i].quantity > 1) {
+        _items[i].quantity--;
       } else {
-        _items.removeAt(index);
+        _items.removeAt(i);
       }
       notifyListeners();
     }
   }
 
   void increaseQuantity(String productId) {
-    final index = _items.indexWhere((item) => item.product.id == productId);
-    if (index >= 0) {
-      _items[index].quantity++;
+    final i = _items.indexWhere((x) => x.product.id == productId);
+    if (i >= 0) {
+      _items[i].quantity++;
       notifyListeners();
     }
   }
@@ -59,150 +63,46 @@ class CartProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool isInCart(String productId) {
-    return _items.any((item) => item.product.id == productId);
-  }
+  bool isInCart(String productId) =>
+      _items.any((x) => x.product.id == productId);
 }
 
-// lib/providers/product_provider.dart
-
+// ══════════════════════════════════════════════════════════════
+// PRODUCT PROVIDER  (fetch dari Supabase + filter lokal)
+// ══════════════════════════════════════════════════════════════
 class ProductProvider extends ChangeNotifier {
-  String _selectedCategory = 'Semua';
-  String _searchQuery = '';
+  List<Product> _products     = [];
+  bool          _isLoading    = false;
+  String?       _errorMessage;
+  String        _selectedCategory = 'Semua';
+  String        _searchQuery      = '';
 
-  String get selectedCategory => _selectedCategory;
-  String get searchQuery => _searchQuery;
+  List<Product> get products         => _products;
+  bool          get isLoading        => _isLoading;
+  String?       get errorMessage     => _errorMessage;
+  String        get selectedCategory => _selectedCategory;
+  String        get searchQuery      => _searchQuery;
 
-  final List<Product> _products = [
-    Product(
-      id: 'p1',
-      name: 'Sepatu Nike Air Max 270',
-      description: 'Sepatu lari premium dengan teknologi Air Max untuk kenyamanan maksimal. Desain modern cocok untuk olahraga maupun casual.',
-      price: 1299000,
-      imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400',
-      category: 'Sepatu',
-      rating: 4.8,
-      stock: 15,
-    ),
-    Product(
-      id: 'p2',
-      name: 'Kaos Polos Premium',
-      description: 'Kaos polos berbahan katun combed 30s yang lembut dan nyaman. Tersedia dalam berbagai warna pilihan.',
-      price: 149000,
-      imageUrl: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400',
-      category: 'Pakaian',
-      rating: 4.5,
-      stock: 50,
-    ),
-    Product(
-      id: 'p3',
-      name: 'Smartphone Samsung Galaxy A54',
-      description: 'Smartphone flagship dengan kamera 50MP, layar AMOLED 6.4 inci, dan baterai 5000mAh yang tahan lama.',
-      price: 5999000,
-      imageUrl: 'https://images.unsplash.com/photo-1610945265064-0e34e5519bbf?w=400',
-      category: 'Elektronik',
-      rating: 4.7,
-      stock: 8,
-    ),
-    Product(
-      id: 'p4',
-      name: 'Tas Ransel Laptop Anti-Air',
-      description: 'Tas ransel multifungsi dengan kompartemen laptop hingga 15.6 inci, material anti-air, dan desain ergonomis.',
-      price: 459000,
-      imageUrl: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400',
-      category: 'Tas',
-      rating: 4.6,
-      stock: 20,
-    ),
-    Product(
-      id: 'p5',
-      name: 'Jam Tangan Casio Edifice',
-      description: 'Jam tangan pria dengan material stainless steel, water resistant 100m, dan fitur chronograph.',
-      price: 899000,
-      imageUrl: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400',
-      category: 'Aksesoris',
-      rating: 4.9,
-      stock: 5,
-    ),
-    Product(
-      id: 'p6',
-      name: 'Headphone Sony WH-1000XM4',
-      description: 'Headphone over-ear dengan teknologi noise cancelling terbaik, suara premium, dan baterai 30 jam.',
-      price: 3799000,
-      imageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400',
-      category: 'Elektronik',
-      rating: 4.9,
-      stock: 10,
-    ),
-    Product(
-      id: 'p7',
-      name: 'Celana Jeans Slim Fit',
-      description: 'Celana jeans pria slim fit berbahan denim stretch berkualitas tinggi, nyaman dipakai seharian.',
-      price: 359000,
-      imageUrl: 'https://images.unsplash.com/photo-1542272604-787c3835535d?w=400',
-      category: 'Pakaian',
-      rating: 4.4,
-      stock: 30,
-    ),
-    Product(
-      id: 'p8',
-      name: 'Sneakers Adidas Ultraboost',
-      description: 'Sepatu lari dengan teknologi Boost untuk energi pengembalian maksimal, ringan dan responsif.',
-      price: 1599000,
-      imageUrl: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?w=400',
-      category: 'Sepatu',
-      rating: 4.8,
-      stock: 12,
-    ),
-    Product(
-      id: 'p9',
-      name: 'Power Bank Anker 20000mAh',
-      description: 'Power bank kapasitas besar dengan teknologi fast charging, kompatibel dengan semua perangkat USB.',
-      price: 499000,
-      imageUrl: 'https://images.unsplash.com/photo-1609091839311-d5365f9ff1c5?w=400',
-      category: 'Elektronik',
-      rating: 4.7,
-      stock: 25,
-    ),
-    Product(
-      id: 'p10',
-      name: 'Dompet Kulit Premium',
-      description: 'Dompet pria berbahan kulit asli dengan banyak slot kartu dan desain minimalis yang elegan.',
-      price: 279000,
-      imageUrl: 'https://images.unsplash.com/photo-1627123424574-724758594e93?w=400',
-      category: 'Aksesoris',
-      rating: 4.6,
-      stock: 18,
-    ),
-  ];
-
-  List<String> get categories => [
-    'Semua',
-    'Elektronik',
-    'Pakaian',
-    'Sepatu',
-    'Tas',
-    'Aksesoris',
+  final List<String> categories = [
+    'Semua', 'Elektronik', 'Pakaian', 'Sepatu', 'Tas', 'Aksesoris',
   ];
 
   List<Product> get filteredProducts {
-    return _products.where((product) {
-      final matchCategory = _selectedCategory == 'Semua' || product.category == _selectedCategory;
+    return _products.where((p) {
+      final matchCat    = _selectedCategory == 'Semua' || p.category == _selectedCategory;
       final matchSearch = _searchQuery.isEmpty ||
-          product.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          product.category.toLowerCase().contains(_searchQuery.toLowerCase());
-      return matchCategory && matchSearch;
+          p.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          p.category.toLowerCase().contains(_searchQuery.toLowerCase());
+      return matchCat && matchSearch;
     }).toList();
   }
 
-  List<Product> get featuredProducts => _products.where((p) => p.rating >= 4.7).toList();
+  List<Product> get featuredProducts =>
+      _products.where((p) => p.rating >= 4.7).toList();
 
   Product? getProductById(String id) {
-    try {
-      return _products.firstWhere((p) => p.id == id);
-    } catch (_) {
-      return null;
-    }
+    try { return _products.firstWhere((p) => p.id == id); }
+    catch (_) { return null; }
   }
 
   void setCategory(String category) {
@@ -213,5 +113,232 @@ class ProductProvider extends ChangeNotifier {
   void setSearchQuery(String query) {
     _searchQuery = query;
     notifyListeners();
+  }
+
+  // ─────────────────────────────────────────
+  // FETCH SEMUA PRODUK (untuk pembeli / home)
+  // ─────────────────────────────────────────
+  Future<void> fetchProducts() async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      // Supabase query: SELECT * FROM products WHERE is_active = true ORDER BY created_at DESC
+      final data = await supabase
+          .from('products')
+          .select()
+          .eq('is_active', true)
+          .order('created_at', ascending: false);
+
+      _products = (data as List).map((row) => Product.fromMap(row)).toList();
+    } on PostgrestException catch (e) {
+      _errorMessage = 'Gagal memuat produk: ${e.message}';
+    } catch (e) {
+      _errorMessage = 'Terjadi kesalahan: $e';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // ─────────────────────────────────────────
+  // FETCH PRODUK MILIK PENJUAL (untuk seller)
+  // ─────────────────────────────────────────
+  Future<void> fetchMyProducts(String sellerId) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final data = await supabase
+          .from('products')
+          .select()
+          .eq('seller_id', sellerId)
+          .order('created_at', ascending: false);
+
+      _products = (data as List).map((row) => Product.fromMap(row)).toList();
+    } on PostgrestException catch (e) {
+      _errorMessage = 'Gagal memuat produk: ${e.message}';
+    } catch (e) {
+      _errorMessage = 'Terjadi kesalahan: $e';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // ─────────────────────────────────────────
+  // TAMBAH PRODUK (penjual)
+  // ─────────────────────────────────────────
+  Future<String?> addProduct(Product product) async {
+    try {
+      await supabase.from('products').insert(product.toMap());
+      // Refresh list setelah insert
+      await fetchMyProducts(product.sellerId);
+      return null;
+    } on PostgrestException catch (e) {
+      return 'Gagal menambah produk: ${e.message}';
+    } catch (e) {
+      return 'Terjadi kesalahan: $e';
+    }
+  }
+
+  // ─────────────────────────────────────────
+  // UPDATE PRODUK (penjual)
+  // ─────────────────────────────────────────
+  Future<String?> updateProduct(String id, Map<String, dynamic> updates) async {
+    try {
+      updates['updated_at'] = DateTime.now().toIso8601String();
+      await supabase.from('products').update(updates).eq('id', id);
+      final idx = _products.indexWhere((p) => p.id == id);
+      if (idx >= 0) {
+        // Reload produk yang diupdate
+        final data = await supabase.from('products').select().eq('id', id).single();
+        _products[idx] = Product.fromMap(data);
+        notifyListeners();
+      }
+      return null;
+    } on PostgrestException catch (e) {
+      return 'Gagal update produk: ${e.message}';
+    } catch (e) {
+      return 'Terjadi kesalahan: $e';
+    }
+  }
+
+  // ─────────────────────────────────────────
+  // HAPUS PRODUK (penjual, soft-delete)
+  // ─────────────────────────────────────────
+  Future<String?> deleteProduct(String id) async {
+    try {
+      // Soft delete: set is_active = false
+      await supabase.from('products').update({'is_active': false}).eq('id', id);
+      _products.removeWhere((p) => p.id == id);
+      notifyListeners();
+      return null;
+    } on PostgrestException catch (e) {
+      return 'Gagal hapus produk: ${e.message}';
+    } catch (e) {
+      return 'Terjadi kesalahan: $e';
+    }
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// ORDER PROVIDER  (buat & kelola pesanan)
+// ══════════════════════════════════════════════════════════════
+class OrderProvider extends ChangeNotifier {
+  List<Order> _orders     = [];
+  bool        _isLoading  = false;
+  String?     _errorMessage;
+
+  List<Order> get orders       => _orders;
+  bool        get isLoading    => _isLoading;
+  String?     get errorMessage => _errorMessage;
+
+  // Ambil order milik pembeli
+  Future<void> fetchMyOrders(String buyerId) async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final data = await supabase
+          .from('orders')
+          .select()
+          .eq('buyer_id', buyerId)
+          .order('created_at', ascending: false);
+
+      _orders = (data as List).map((row) => Order.fromMap(row)).toList();
+    } catch (e) {
+      _errorMessage = 'Gagal memuat pesanan: $e';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // Ambil order yang mengandung produk penjual
+  Future<void> fetchSellerOrders(String sellerId) async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      // Join orders → order_items → products
+      final data = await supabase
+          .from('orders')
+          .select('*, order_items!inner(*, products!inner(seller_id))')
+          .eq('order_items.products.seller_id', sellerId)
+          .order('created_at', ascending: false);
+
+      _orders = (data as List).map((row) => Order.fromMap(row)).toList();
+    } catch (e) {
+      _errorMessage = 'Gagal memuat pesanan: $e';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // Buat order baru (dipanggil saat checkout selesai)
+  Future<String?> createOrder({
+    required String         buyerId,
+    required List<CartItem> items,
+    required double         totalAmount,
+    required String         shippingAddress,
+    required String         shippingMethod,
+    required String         paymentMethod,
+    String                  note = '',
+  }) async {
+    try {
+      // 1. Insert ke tabel orders — Supabase mengembalikan baris yang baru dibuat
+      final orderData = await supabase.from('orders').insert({
+        'buyer_id':         buyerId,
+        'total_amount':     totalAmount,
+        'shipping_address': shippingAddress,
+        'shipping_method':  shippingMethod,
+        'payment_method':   paymentMethod,
+        'note':             note,
+        'status':           'pending',
+      }).select().single(); // .select().single() → kembalikan baris hasil insert
+
+      final orderId = orderData['id'] as String;
+
+      // 2. Insert semua item ke tabel order_items
+      final orderItems = items.map((item) => {
+        'order_id':   orderId,
+        'product_id': item.product.id,
+        'quantity':   item.quantity,
+        'price':      item.product.price,
+      }).toList();
+
+      await supabase.from('order_items').insert(orderItems);
+
+      return orderId; // kembalikan ID order untuk halaman sukses
+    } on PostgrestException catch (e) {
+      return 'Error: ${e.message}';
+    } catch (e) {
+      return 'Terjadi kesalahan: $e';
+    }
+  }
+
+  // Update status order (oleh penjual)
+  Future<String?> updateOrderStatus(String orderId, String newStatus) async {
+    try {
+      await supabase
+          .from('orders')
+          .update({'status': newStatus, 'updated_at': DateTime.now().toIso8601String()})
+          .eq('id', orderId);
+
+      final idx = _orders.indexWhere((o) => o.id == orderId);
+      if (idx >= 0) {
+        // Reload dari DB
+        final data = await supabase.from('orders').select().eq('id', orderId).single();
+        _orders[idx] = Order.fromMap(data);
+        notifyListeners();
+      }
+      return null;
+    } catch (e) {
+      return 'Gagal update status: $e';
+    }
   }
 }
