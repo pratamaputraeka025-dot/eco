@@ -5,6 +5,7 @@ import 'package:badges/badges.dart' as badges;
 import '../../providers/auth_provider.dart';
 import '../../providers/providers.dart';
 import '../../utils/app_theme.dart';
+import '../buyer/buyer_orders_screen.dart';
 import '../cart/cart_screen.dart';
 import '../product/product_detail_screen.dart';
 import '../../widgets/product_card.dart';
@@ -21,7 +22,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Fetch produk dari Supabase saat home screen dibuka
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ProductProvider>().fetchProducts();
     });
@@ -36,11 +36,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: AppTheme.surface,
       body: RefreshIndicator(
-        // Pull-to-refresh untuk reload produk dari Supabase
         onRefresh: () => context.read<ProductProvider>().fetchProducts(),
         child: CustomScrollView(
           slivers: [
-            // AppBar
+
+            // ── AppBar ──────────────────────────────────────────
             SliverAppBar(
               expandedHeight: 120,
               pinned: true,
@@ -56,28 +56,55 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   child: SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       child: Row(children: [
                         Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Text('Halo, ${auth.currentUser?.name.split(' ').first ?? 'User'}! 👋',
-                                style: const TextStyle(color: Colors.white, fontSize: 14)),
-                            const Text('Mau belanja apa hari ini?',
-                                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                          ]),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment:  MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'Halo, ${auth.currentUser?.name.split(' ').first ?? 'User'}! 👋',
+                                style: const TextStyle(color: Colors.white, fontSize: 14),
+                              ),
+                              const Text(
+                                'Mau belanja apa hari ini?',
+                                style: TextStyle(color: Colors.white, fontSize: 18,
+                                    fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
                         ),
+
+                        // ── Tombol Pesanan Saya ─────────────────
+                        Tooltip(
+                          message: 'Pesanan Saya',
+                          child: IconButton(
+                            icon: const Icon(Icons.receipt_long_outlined,
+                                color: Colors.white, size: 26),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const BuyerOrdersScreen()),
+                            ),
+                          ),
+                        ),
+
+                        // ── Keranjang ───────────────────────────
                         badges.Badge(
                           badgeContent: Text('${cart.itemCount}',
                               style: const TextStyle(color: Colors.white, fontSize: 10)),
                           showBadge: cart.itemCount > 0,
                           child: IconButton(
-                            icon: const Icon(Icons.shopping_cart_outlined, color: Colors.white, size: 28),
+                            icon: const Icon(Icons.shopping_cart_outlined,
+                                color: Colors.white, size: 26),
                             onPressed: () => Navigator.push(context,
                                 MaterialPageRoute(builder: (_) => const CartScreen())),
                           ),
                         ),
+
+                        // ── Logout ──────────────────────────────
                         IconButton(
-                          icon:      const Icon(Icons.logout, color: Colors.white70, size: 24),
+                          icon:      const Icon(Icons.logout, color: Colors.white70, size: 22),
                           onPressed: () => _showLogoutDialog(context),
                         ),
                       ]),
@@ -87,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-            // Search Bar
+            // ── Search Bar ──────────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -98,28 +125,35 @@ class _HomeScreenState extends State<HomeScreen> {
                     prefixIcon: const Icon(Icons.search, color: AppTheme.textMuted),
                     filled:    true,
                     fillColor: Colors.white,
-                    border:    OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppTheme.accent, width: 2)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none),
+                    enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade200)),
+                    focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppTheme.accent, width: 2)),
                   ),
                 ),
               ),
             ),
 
-            // Banner promo
+            // ── Banner promo ────────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: _buildPromoBanner(),
+                child: _buildPromoBanner(context),
               ),
             ),
 
-            // Kategori
+            // ── Kategori ────────────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 0, 8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Kategori', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const Text('Kategori',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 36,
@@ -138,36 +172,45 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-            // Judul & loading / error
+            // ── Header produk ───────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text(
-                    products.selectedCategory == 'Semua' ? 'Semua Produk' : products.selectedCategory,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                  ),
-                  if (products.isLoading)
-                    const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  else
-                    Text('${products.filteredProducts.length} produk',
-                        style: TextStyle(color: Colors.grey.shade500, fontSize: 13)),
-                ]),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      products.selectedCategory == 'Semua'
+                          ? 'Semua Produk'
+                          : products.selectedCategory,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    if (products.isLoading)
+                      const SizedBox(width: 20, height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                    else
+                      Text('${products.filteredProducts.length} produk',
+                          style: TextStyle(color: Colors.grey.shade500, fontSize: 13)),
+                  ],
+                ),
               ),
             ),
 
-            // Error message
+            // ── Error ───────────────────────────────────────────
             if (products.errorMessage != null)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(products.errorMessage!,
-                      style: const TextStyle(color: Colors.red), textAlign: TextAlign.center),
+                      style: const TextStyle(color: Colors.red),
+                      textAlign: TextAlign.center),
                 ),
               ),
 
-            // Grid produk
-            if (!products.isLoading && products.filteredProducts.isEmpty && products.errorMessage == null)
+            // ── Grid produk ─────────────────────────────────────
+            if (!products.isLoading &&
+                products.filteredProducts.isEmpty &&
+                products.errorMessage == null)
               SliverToBoxAdapter(
                 child: Center(
                   child: Padding(
@@ -175,7 +218,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(children: [
                       Icon(Icons.search_off, size: 64, color: Colors.grey.shade300),
                       const SizedBox(height: 16),
-                      Text('Produk tidak ditemukan', style: TextStyle(color: Colors.grey.shade400)),
+                      Text('Produk tidak ditemukan',
+                          style: TextStyle(color: Colors.grey.shade400)),
                     ]),
                   ),
                 ),
@@ -193,8 +237,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       final product = products.filteredProducts[index];
                       return ProductCard(
                         product: product,
-                        onTap:   () => Navigator.push(context,
-                            MaterialPageRoute(builder: (_) => ProductDetailScreen(product: product))),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => ProductDetailScreen(product: product)),
+                        ),
                       );
                     },
                     childCount: products.filteredProducts.length,
@@ -209,32 +256,58 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildPromoBanner() {
-    return Container(
-      height: 140,
-      decoration: BoxDecoration(
-        gradient:     const LinearGradient(colors: [AppTheme.accent, Color(0xFFFF8C69)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(16),
+  Widget _buildPromoBanner(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const BuyerOrdersScreen()),
       ),
-      child: Stack(children: [
-        Positioned(right: -20, top: -20,
-          child: Container(width: 150, height: 150, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.1)))),
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child:   Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-            const Text('🎉 PROMO SPESIAL', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            const Text('Gratis Ongkir\nBelanja min. Rp 500.000',
-                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, height: 1.3)),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-              child: const Text('Belanja Sekarang →', style: TextStyle(color: AppTheme.accent, fontSize: 12, fontWeight: FontWeight.bold)),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [AppTheme.accent, Color(0xFFFF8C69)],
+            begin:  Alignment.topLeft,
+            end:    Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Stack(children: [
+            Positioned(
+              right: -20, top: -20,
+              child: Container(width: 150, height: 150,
+                  decoration: BoxDecoration(shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.1))),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('🎉 PROMO SPESIAL',
+                      style: TextStyle(color: Colors.white70, fontSize: 12,
+                          fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  const Text('Gratis Ongkir\nBelanja min. Rp 500.000',
+                      style: TextStyle(color: Colors.white, fontSize: 17,
+                          fontWeight: FontWeight.bold, height: 1.3)),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                        color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                    child: const Text('Belanja Sekarang →',
+                        style: TextStyle(color: AppTheme.accent, fontSize: 12,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
             ),
           ]),
         ),
-      ]),
+      ),
     );
   }
 
