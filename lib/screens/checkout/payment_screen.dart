@@ -94,17 +94,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
     final isSuccess = result != null && result.length > 20 && !result.startsWith('Error');
 
     if (isSuccess) {
+      // Simpan dulu sebelum cart di-clear, supaya nilai tidak ikut reset ke 0
+      final savedTotal = cart.grandTotal;
+      cart.clearCart();
+
+      if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => OrderSuccessScreen(
           orderId:         result,
-          totalAmount:     cart.grandTotal,
+          totalAmount:     savedTotal,
           paymentMethod:   _selectedPayment,
           shippingAddress: widget.shippingAddress,
         )),
         (route) => route.isFirst,
       );
-      cart.clearCart();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content:         Text(result ?? 'Terjadi kesalahan'),

@@ -17,10 +17,12 @@ class _BuyerOrdersScreenState extends State<BuyerOrdersScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final auth = context.read<AuthProvider>();
-      context.read<OrderProvider>().fetchMyOrders(auth.currentUser!.id);
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  Future<void> _refresh() async {
+    final auth = context.read<AuthProvider>();
+    await context.read<OrderProvider>().fetchMyOrders(auth.currentUser!.id);
   }
 
   @override
@@ -36,14 +38,14 @@ class _BuyerOrdersScreenState extends State<BuyerOrdersScreen> {
               : orders.orders.isEmpty
                   ? _buildEmpty()
                   : RefreshIndicator(
-                      onRefresh: () {
-                        final auth = context.read<AuthProvider>();
-                        return context.read<OrderProvider>().fetchMyOrders(auth.currentUser!.id);
-                      },
+                      onRefresh: _refresh,
                       child: ListView.builder(
                         padding:     const EdgeInsets.all(16),
                         itemCount:   orders.orders.length,
-                        itemBuilder: (context, i) => _OrderCard(order: orders.orders[i]),
+                        itemBuilder: (context, i) => _OrderCard(
+                          order:    orders.orders[i],
+                          onReturn: _refresh, // callback setelah kembali dari detail
+                        ),
                       ),
                     ),
     );
@@ -76,7 +78,8 @@ class _BuyerOrdersScreenState extends State<BuyerOrdersScreen> {
 // ── Kartu satu pesanan ────────────────────────────────────────────
 class _OrderCard extends StatelessWidget {
   final Order order;
-  const _OrderCard({required this.order});
+  final VoidCallback? onReturn; // dipanggil setelah kembali dari detail
+  const _OrderCard({required this.order, this.onReturn});
 
   // Warna per status
   static const _statusColors = {
@@ -107,7 +110,7 @@ class _OrderCard extends StatelessWidget {
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => OrderDetailScreen(order: order)),
-      ),
+      ).then((_) => onReturn?.call()), // refresh daftar setelah kembali
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
@@ -333,7 +336,7 @@ class OrderDetailScreen extends StatelessWidget {
           const SizedBox(height: 24),
 
           // ── Estimasi tiba ───────────────────────────────────
-          if (order.status == 'shipped')
+          if (order.status == 'shipped') ...[
             Container(
               width:   double.infinity,
               padding: const EdgeInsets.all(16),
@@ -342,15 +345,19 @@ class OrderDetailScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 border:       Border.all(color: const Color(0xFF0EA5E9).withOpacity(0.3)),
               ),
-              child: Row(children: [
-                const Icon(Icons.access_time_outlined, color: Color(0xFF0EA5E9), size: 20),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text('Estimasi tiba dalam 1-5 hari kerja',
+              child: const Row(children: [
+                Icon(Icons.local_shipping_outlined, color: Color(0xFF0EA5E9), size: 20),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text('Paketmu sedang dalam perjalanan. Estimasi tiba 1-5 hari kerja.',
                       style: TextStyle(color: Color(0xFF0EA5E9), fontWeight: FontWeight.w600)),
                 ),
               ]),
             ),
+            const SizedBox(height: 12),
+            // Tombol konfirmasi penerimaan — hanya muncul saat status shipped
+            _ConfirmReceivedButton(orderId: order.id),
+          ],
 
           if (order.status == 'delivered')
             Container(
@@ -530,5 +537,102 @@ class OrderDetailScreen extends StatelessWidget {
         'Juli','Agustus','September','Oktober','November','Desember'];
     return '${dt.day} ${months[dt.month - 1]} ${dt.year}, '
         '${dt.hour.toString().padLeft(2,'0')}:${dt.minute.toString().padLeft(2,'0')}';
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// TOMBOL KONFIRMASI PENERIMAAN BARANG (hanya untuk pembeli)
+// Muncul saat status = 'shipped'
+// ══════════════════════════════════════════════════════════════════
+class _ConfirmReceivedButton extends StatefulWidget {
+  final String orderId;
+  const _ConfirmReceivedButton({required this.orderId});
+
+  @override
+  State<_ConfirmReceivedButton> createState() => _ConfirmReceivedButtonState();
+}
+
+class _ConfirmReceivedButtonState extends State<_ConfirmReceivedButton> {
+  bool _isLoading = false;
+
+  Future<void> _confirm() async {
+    // Tampilkan dialog konfirmasi dulu
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Konfirmasi Penerimaan'),
+        content: const Text(
+          'Apakah barang sudah kamu terima dengan kondisi baik?\n\n'
+          'Tindakan ini tidak dapat dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Belum'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.success),
+            child: const Text('Ya, Sudah Diterima'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isLoading = true);
+
+    final err = await context
+        .read<OrderProvider>()
+        .updateOrderStatus(widget.orderId, 'delivered');
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err), backgroundColor: Colors.red),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Terima kasih! Pesanan telah dikonfirmasi selesai ✅'),
+          backgroundColor: AppTheme.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      // Pop dengan nilai true → OrderDetailScreen tahu perlu refresh
+      // lalu OrderDetailScreen juga sudah wrap .then() di _OrderCard
+      Navigator.pop(context, true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: _isLoading ? null : _confirm,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppTheme.success,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        icon: _isLoading
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                    color: Colors.white, strokeWidth: 2))
+            : const Icon(Icons.check_circle_outline, color: Colors.white),
+        label: Text(
+          _isLoading ? 'Mengkonfirmasi...' : 'Konfirmasi Barang Diterima',
+          style: const TextStyle(
+              color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+        ),
+      ),
+    );
   }
 }

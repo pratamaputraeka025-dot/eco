@@ -59,11 +59,12 @@ class _OrderCard extends StatelessWidget {
     'cancelled':  Colors.red,
   };
 
+  // Penjual hanya bisa update sampai 'shipped'
+  // Status 'delivered' hanya bisa diupdate oleh PEMBELI (konfirmasi terima barang)
   static const _nextStatus = {
     'pending':    'confirmed',
     'confirmed':  'processing',
     'processing': 'shipped',
-    'shipped':    'delivered',
   };
 
   @override
@@ -102,7 +103,7 @@ class _OrderCard extends StatelessWidget {
         const SizedBox(height: 4),
         Text(_formatDate(order.createdAt), style: TextStyle(color: Colors.grey.shade400, fontSize: 11)),
 
-        // Tombol update status
+        // Tombol update status (penjual)
         if (next != null) ...[
           const SizedBox(height: 12),
           SizedBox(
@@ -125,6 +126,29 @@ class _OrderCard extends StatelessWidget {
                 paymentMethod: '', shippingAddress: '', shippingMethod: '',
               ).statusLabel}'),
             ),
+          ),
+        ],
+
+        // Info: status shipped → menunggu konfirmasi penerima dari pembeli
+        if (order.status == 'shipped') ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0EA5E9).withOpacity(0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF0EA5E9).withOpacity(0.3)),
+            ),
+            child: const Row(children: [
+              Icon(Icons.info_outline, color: Color(0xFF0EA5E9), size: 16),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Menunggu pembeli mengkonfirmasi penerimaan barang',
+                  style: TextStyle(color: Color(0xFF0EA5E9), fontSize: 11),
+                ),
+              ),
+            ]),
           ),
         ],
       ]),

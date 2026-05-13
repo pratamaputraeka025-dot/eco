@@ -19,12 +19,28 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ProductProvider>().fetchProducts();
     });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToProducts() {
+    _scrollController.animateTo(
+      450,
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeInOut,
+    );
   }
 
   @override
@@ -38,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: RefreshIndicator(
         onRefresh: () => context.read<ProductProvider>().fetchProducts(),
         child: CustomScrollView(
+          controller: _scrollController,
           slivers: [
 
             // ── AppBar ──────────────────────────────────────────
@@ -258,10 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildPromoBanner(BuildContext context) {
     return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const BuyerOrdersScreen()),
-      ),
+      onTap: _scrollToProducts,
       child: Container(
         decoration: BoxDecoration(
           gradient: const LinearGradient(
